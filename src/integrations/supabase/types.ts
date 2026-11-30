@@ -2824,6 +2824,7 @@ export type Database = {
         Returns: Json
       }
       invoice_refresh_payment: { Args: { _inv: string }; Returns: undefined }
+      is_active_user: { Args: { _uid: string }; Returns: boolean }
       is_admin: { Args: { _uid: string }; Returns: boolean }
       next_document_number: { Args: { _doc_type: string }; Returns: string }
       po_refresh_status: { Args: { _po: string }; Returns: undefined }

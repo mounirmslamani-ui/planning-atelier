@@ -85,6 +85,13 @@
       "when": 1793528253463,
       "tag": "0011_purchase_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796027880512,
+      "tag": "0012_restrict_open_read_policies_to_active_users",
+      "breakpoints": true
     }
   ]
 }
