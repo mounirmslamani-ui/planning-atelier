@@ -53,10 +53,11 @@ Clé fonctionnelle d'un droit = quadruplet (tableau, formulaire, sous-formulaire
 
 ## 3. Tables et fonctions
 
-- **`user_rights`** : (user_id → profiles, tableau, formulaire, sous_formulaire, champ_bouton, niveau_acces). Niveaux : RW (lecture-écriture), RO (lecture seule), delegate (délégation — sémantique exacte à vérifier dans les triggers).
+- **`user_rights`** : (user_id → profiles, tableau, formulaire, sous_formulaire, champ_bouton, niveau_acces). Niveaux : RW (lecture-écriture), RO (lecture seule), delegate (« بالنيابة », proposé dans la page utilisateurs). Note : `can_read` n'accepte que RO/RW et `can_write` que RW ; aucun trigger ni aucune fonction ne traite `delegate`, qui donne donc en base les mêmes droits que « denied ».
 - **`can_read(uid, tableau, formulaire, sous_formulaire, champ_bouton)`** / **`can_write(...)`** : `security definer`, renvoient vrai si l'utilisateur est admin (court-circuit) ou possède le droit au niveau requis.
 - **`can_read_commercial(uid)`** : accès en lecture aux données commerciales.
 - **`is_admin(uid)`** : vrai si `profiles.role = 'admin'` (et compte actif).
+- **`is_active_user(uid)`** (correctif de sécurité de novembre 2026) : `security definer`, vrai si `profiles.status = 'active'`. Exécutable uniquement par les rôles `authenticated` et `service_role`. Utilisée dans 22 policies du schéma public (lecture de `cancelled_orders`, `clients`, `delivered_orders`, `equipments`, `material_grades`, `material_suppliers`, `material_units`, `materials`, `operations`, `operators`, `order_attachments`, `profiles`, `quality_control_entries`, `rights_catalog`, `subcontractors`, `suppliers`, `user_rights` ; accès complet à `orders`, `production_steps`, `production_records`, `delivery_entries` ; insertion dans `audit_log`) et dans la policy `order_attachments_objects_select` de `storage.objects`.
 - **`populate_user_rights_on_new_profile`** (trigger) : à la création d'un profil, accorde automatiquement les droits **non confidentiels**.
 - **`prevent_multiple_admins`** (trigger) : un **seul** administrateur dans toute l'application.
 - **`enforce_rbac_orders`** / **`enforce_rbac_production_steps`** (triggers) : appliquent les droits en base sur les commandes et les étapes.
@@ -64,7 +65,10 @@ Clé fonctionnelle d'un droit = quadruplet (tableau, formulaire, sous-formulaire
 ## 4. Comptes et statuts
 
 - `profiles` : display_name, role (`admin` / `user`), status (`active` / `suspended`), `force_password_change`.
-- Un compte **suspendu** ne peut pas se connecter (à vérifier : point exact du blocage — fonction `resolve-user-email` ou policy).
+- Un compte **suspendu** est bloqué à deux niveaux :
+  - **Application** : `src/components/AuthGate.tsx` affiche « تم تعليق حسابك » et déconnecte l'utilisateur. `resolve-user-email` ne filtre **pas** le statut : la connexion Auth elle-même réussit.
+  - **Base** : les policies utilisant `is_active_user(auth.uid())` refusent toute lecture ou écriture métier. Un compte suspendu ne voit que **son propre profil** et **ses propres droits** (`profiles`, `user_rights`).
+- **Journal d'audit** : une insertion dans `audit_log` exige `user_id = auth.uid()` et un compte actif.
 - Comptes existants (audit du 02/11/2026) : منير (admin, actif) ; حكيم, سلاماني تصنيع (actifs) ; ريمة, ليليا (suspendus).
 
 ## 5. Parcours de connexion
@@ -72,7 +76,7 @@ Clé fonctionnelle d'un droit = quadruplet (tableau, formulaire, sous-formulaire
 1. `src/pages/AuthPage.tsx` : saisie du **nom affiché** + mot de passe.
 2. Appel de la fonction edge `resolve-user-email` (accès **sans connexion**, `verify_jwt = false` dans `supabase/config.toml`) avec `display_name` → renvoie l'e-mail du compte, ou 404 « اسم المستخدم غير موجود ».
 3. `supabase.auth.signInWithPassword({ email, password })`.
-4. Si `force_password_change` : changement de mot de passe obligatoire (parcours à vérifier dans le code).
+4. Si `force_password_change` : `AuthGate` affiche `ForcePasswordChangeScreen` à la place de l'application tant que le mot de passe n'est pas changé.
 
 ## 6. Création et gestion des utilisateurs (par l'admin)
 
@@ -85,3 +89,9 @@ Clé fonctionnelle d'un droit = quadruplet (tableau, formulaire, sous-formulaire
 ## 7. Mode observation du relais de poste
 
 Le bloc « بداية / تبديل / نهاية الدوام » (droit n° 13, colonnes `shift_started_date` / `shift_ended_date` de `production_steps`) est en **observation seule** : pas de blocage, seulement une trace `SHADOW_RBAC_WOULD_BLOCK` dans `audit_log`. Voir docs/01 §9 pour la requête de revue et la décision en attente.
+
+## 8. Pièces jointes de commande (stockage)
+
+- Policy `order_attachments_objects_select` sur `storage.objects` (espace `order-attachments`) : la lecture d'un fichier exige un compte actif (`is_active_user`) **et** une ligne correspondante dans `order_attachments` (même `file_path`).
+- Conséquence : les fichiers orphelins (sans ligne de référence, 4 relevés lors de l'audit du 02/11/2026) ne sont plus lisibles.
+- Les policies d'insertion et de suppression (`order_attachments_objects_insert` / `_delete`) n'ont pas été modifiées par ce correctif.
