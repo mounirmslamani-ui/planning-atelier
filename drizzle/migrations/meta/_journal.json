@@ -92,6 +92,13 @@
       "when": 1796027880512,
       "tag": "0012_restrict_open_read_policies_to_active_users",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796148176503,
+      "tag": "0013_active_users_read_reference_tables",
+      "breakpoints": true
     }
   ]
 }
