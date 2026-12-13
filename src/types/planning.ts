@@ -76,6 +76,7 @@ export interface Client {
   addresses?: string[];
   addressDetails?: AddressDetail[];
   emails?: string[];
+  isActive?: boolean;
 }
 
 export type OrderPriority = 'P1' | 'P2' | 'P3' | 'P4' | 'P5' | 'undetermined';
